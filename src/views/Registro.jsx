@@ -8,7 +8,7 @@ export default function Registro() {
   const navigate = useNavigate()
   const [errores, setErrores] = useState({})
 
-  function manejarEnvio(event) {
+  async function manejarEnvio(event) {
     event.preventDefault()
     const datos = new FormData(event.currentTarget)
     const nombre = String(datos.get('nombre') ?? '').trim()
@@ -46,14 +46,16 @@ export default function Registro() {
       return
     }
 
-    registrarCuenta({
-      nombre,
-      email,
-      password,
-      telefono,
-      comuna,
-    })
-    navigate('/perfil', { replace: true })
+    try {
+      await registrarCuenta({ nombre, email, password, telefono, comuna })
+      navigate('/perfil', { replace: true })
+    } catch (error) {
+      setErrores({
+        email: error.response?.status === 409
+          ? 'Este correo ya está registrado.'
+          : 'No se pudo conectar con el servidor.',
+      })
+    }
   }
 
   return (

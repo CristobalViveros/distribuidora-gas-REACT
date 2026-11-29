@@ -1,12 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import TiendaContext from './tienda.js'
-import { productos as productosIniciales } from '../data/productos.js'
+import * as authApi from '../services/authService.js'
+import * as productoApi from '../services/productoService.js'
 
 const CLAVE_SESION = 'el-volcan-sesion'
-const CREDENCIALES_ADMIN = {
-  email: 'admin@elvolcan.cl',
-  password: 'volcan2026',
-}
 
 function leerSesion() {
   try {
@@ -16,82 +13,88 @@ function leerSesion() {
   }
 }
 
+function aSesion(data) {
+  return {
+    nombre: data.nombre,
+    email: data.email,
+    telefono: data.telefono,
+    comuna: data.comuna,
+    rol: data.rol === 'ADMIN' ? 'admin' : 'cliente',
+  }
+}
+
 export function TiendaProvider({ children }) {
-  const [productos, setProductos] = useState(productosIniciales)
+  const [productos, setProductos] = useState([])
   const [carrito, setCarrito] = useState([])
   const [usuario, setUsuario] = useState(leerSesion)
-  const [cuentaRegistrada, setCuentaRegistrada] = useState(null)
 
-  function iniciarSesion(email, password) {
-    const correo = email.trim().toLowerCase()
-    let sesion
+  useEffect(() => {
+    let activo = true
+    productoApi.listarProductos()
+      .then((lista) => { if (activo) setProductos(lista) })
+      .catch(() => {})
+    return () => { activo = false }
+  }, [])
 
-    if (correo === CREDENCIALES_ADMIN.email && password === CREDENCIALES_ADMIN.password) {
-      sesion = { nombre: 'Administrador El Volcán', email: CREDENCIALES_ADMIN.email, rol: 'admin' }
-    } else if (
-      cuentaRegistrada &&
-      correo === cuentaRegistrada.email &&
-      password === cuentaRegistrada.password
-    ) {
-      sesion = {
-        nombre: cuentaRegistrada.nombre,
-        email: cuentaRegistrada.email,
-        telefono: cuentaRegistrada.telefono,
-        comuna: cuentaRegistrada.comuna,
-        rol: 'cliente',
-      }
-    } else {
-      return false
-    }
-
-    window.localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
-    setUsuario(sesion)
-    return true
+  async function recargarProductos() {
+    setProductos(await productoApi.listarProductos())
   }
 
-  function registrarCuenta({ nombre, email, password, telefono, comuna }) {
-    const cuenta = {
+  function guardarSesion(sesion) {
+    window.localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
+    setUsuario(sesion)
+  }
+
+  async function iniciarSesion(email, password) {
+    try {
+      const data = await authApi.iniciarSesion(email.trim().toLowerCase(), password)
+      const sesion = aSesion(data)
+      guardarSesion(sesion)
+      return sesion
+    } catch (error) {
+      if (error.response?.status === 401) {
+        return null
+      }
+      throw error
+    }
+  }
+
+  async function registrarCuenta({ nombre, email, password, telefono, comuna }) {
+    const data = await authApi.registrarUsuario({
       nombre: nombre.trim(),
       email: email.trim().toLowerCase(),
       password,
       telefono,
       comuna,
-    }
-    setCuentaRegistrada(cuenta)
-    const sesion = {
-      nombre: cuenta.nombre,
-      email: cuenta.email,
-      telefono: cuenta.telefono,
-      comuna: cuenta.comuna,
-      rol: 'cliente',
-    }
-    window.localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
-    setUsuario(sesion)
+    })
+    guardarSesion(aSesion(data))
   }
 
   function cerrarSesion() {
+    authApi.cerrarSesion()
     window.localStorage.removeItem(CLAVE_SESION)
     setUsuario(null)
   }
 
   function actualizarPerfil(datos) {
-    const sesion = { ...usuario, ...datos }
-    window.localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
-    setUsuario(sesion)
+    guardarSesion({ ...usuario, ...datos })
   }
 
-  function agregarProducto(producto) {
-    setProductos((actuales) => [producto, ...actuales])
+  async function agregarProducto(producto) {
+    const datos = { ...producto }
+    delete datos.id
+    await productoApi.crearProducto(datos)
+    await recargarProductos()
   }
 
-  function actualizarProducto(productoActualizado) {
-    setProductos((actuales) => actuales.map((producto) => (
-      producto.id === productoActualizado.id ? productoActualizado : producto
-    )))
+  async function actualizarProducto(productoActualizado) {
+    await productoApi.actualizarProducto(productoActualizado.id, productoActualizado)
+    await recargarProductos()
   }
 
-  function eliminarProducto(id) {
-    setProductos((actuales) => actuales.filter((producto) => producto.id !== id))
+  async function eliminarProducto(id) {
+    await productoApi.eliminarProducto(id)
+    await recargarProductos()
     setCarrito((actual) => actual.filter((item) => item.producto.id !== id))
   }
 

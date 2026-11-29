@@ -11,15 +11,20 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
-  function manejarEnvio(event) {
+  async function manejarEnvio(event) {
     event.preventDefault()
-    if (!iniciarSesion(email, password)) {
-      setError('Correo o contraseña incorrectos.')
-      return
+    try {
+      const sesion = await iniciarSesion(email, password)
+      if (!sesion) {
+        setError('Correo o contraseña incorrectos.')
+        return
+      }
+      const destino = location.state?.from?.pathname
+        ?? (sesion.rol === 'admin' ? '/admin' : '/perfil')
+      navigate(destino, { replace: true })
+    } catch {
+      setError('No se pudo conectar con el servidor. Verifica que el backend esté activo.')
     }
-    const destino = location.state?.from?.pathname
-      ?? (email.trim().toLowerCase() === 'admin@elvolcan.cl' ? '/admin' : '/perfil')
-    navigate(destino, { replace: true })
   }
 
   return (
