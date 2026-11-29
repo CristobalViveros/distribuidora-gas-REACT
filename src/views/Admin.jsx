@@ -6,13 +6,28 @@ import { useTienda } from '../hooks/useTienda.js'
 export default function Admin() {
   const { productos, agregarProducto, actualizarProducto, eliminarProducto } = useTienda()
   const [productoEditando, setProductoEditando] = useState(null)
+  const [mensaje, setMensaje] = useState('')
 
-  function guardarProducto(producto) {
-    if (productoEditando) {
-      actualizarProducto(producto)
-      setProductoEditando(null)
-    } else {
-      agregarProducto(producto)
+  async function guardarProducto(producto) {
+    try {
+      if (productoEditando) {
+        await actualizarProducto(producto)
+        setProductoEditando(null)
+      } else {
+        await agregarProducto(producto)
+      }
+      setMensaje('')
+    } catch {
+      setMensaje('No se pudo guardar. Verifica que el backend esté activo y que tu sesión sea de administrador.')
+    }
+  }
+
+  async function borrarProducto(id) {
+    try {
+      await eliminarProducto(id)
+      setMensaje('')
+    } catch {
+      setMensaje('No se pudo eliminar el producto.')
     }
   }
 
@@ -21,7 +36,8 @@ export default function Admin() {
       <section className="seccion" aria-labelledby="titulo-admin">
         <p className="seccion-etiqueta">Administración</p>
         <h1 id="titulo-admin">Panel de control</h1>
-        <p>Los cambios del catálogo son temporales y se reinician al recargar la página.</p>
+        <p>Los cambios del catálogo se guardan en la base de datos.</p>
+        {mensaje && <p role="alert">{mensaje}</p>}
         <h2>{productoEditando ? 'Editar producto' : 'Agregar producto'}</h2>
         <FormularioProducto
           key={productoEditando?.id ?? 'nuevo'}
@@ -38,7 +54,7 @@ export default function Admin() {
               key={producto.id}
               producto={producto}
               onEditar={() => setProductoEditando(producto)}
-              onEliminar={() => eliminarProducto(producto.id)}
+              onEliminar={() => borrarProducto(producto.id)}
             />
           ))}
         </div>
